@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import dynamic from 'next/dynamic';
@@ -67,8 +67,10 @@ function markdownComponents(linkColor) {
         h1: ({ node, ...props }) => <strong {...props} />,
         h2: ({ node, ...props }) => <strong {...props} />,
         h3: ({ node, ...props }) => <strong {...props} />,
-        // Break long words
-        p: ({ node, ...props }) => <p {...props} style={{ margin: 0, wordBreak: 'break-word' }} />
+        // Keeps typed line breaks and breaks long words
+        p: ({ node, ...props }) => <p {...props} className="message-paragraph" />,
+        ol: ({ node, ...props }) => <ol {...props} className="message-list" />,
+        ul: ({ node, ...props }) => <ul {...props} className="message-list" />
     };
 }
 const OWN_MARKDOWN_COMPONENTS = markdownComponents('var(--bubble-own-link)');
@@ -187,6 +189,7 @@ export default function Chat({
     const fileInputRef = useRef(null);
     const bottomRef = useRef(null);
     const inputRef = useRef(null);
+    const sendButtonRef = useRef(null);
     const emojiPickerRef = useRef(null);
     const lastReadRef = useRef(0);
     const wasNearBottomRef = useRef(true);
@@ -696,6 +699,24 @@ export default function Chat({
         }
     };
 
+    // The composer grows with its text up to the CSS max-height, then scrolls.
+    useLayoutEffect(() => {
+        const input = inputRef.current;
+        if (!input) return;
+        input.style.height = 'auto';
+        input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
+    }, [newMessage]);
+
+    // Enter sends on a keyboard-and-mouse computer; Shift+Enter is a new line. On a touch
+    // screen Enter is always a new line and only the send button sends, as in WhatsApp.
+    const handleComposerKeyDown = (event) => {
+        if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+        if (window.matchMedia?.('(pointer: coarse)').matches) return;
+        event.preventDefault();
+        // Like the single-line input's Enter: nothing happens while Send is disabled.
+        if (!sendButtonRef.current?.disabled) event.currentTarget.form?.requestSubmit();
+    };
+
     const handleInputChange = (e) => {
         const value = e.target.value;
         setNewMessage(value);
@@ -1024,7 +1045,7 @@ export default function Chat({
                                         <MessageAttachment attachment={msg.attachment} />
                                     )}
                                     {gif && <MessageGif id={gif.id} />}
-                                    {gif ? gif.caption : msg.content}
+                                    <span className="message-text">{gif ? gif.caption : msg.content}</span>
                                 </div>
                                 <span style={{
                                     fontSize: '10px',
@@ -1300,7 +1321,7 @@ export default function Chat({
                         </button>
                     </div>
                 )}
-                <div className="composer-row" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <div className="composer-row" style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
                     <button
                         ref={addButtonRef}
                         type="button"
@@ -1382,13 +1403,14 @@ export default function Chat({
                             style={{ display: 'none' }}
                         />
                     )}
-                    <input
+                    <textarea
                         ref={inputRef}
-                        type="text"
+                        rows={1}
                         className="input composer-input"
                         style={{ marginBottom: 0, flex: 1, minWidth: 0 }}
                         value={newMessage}
                         onChange={handleInputChange}
+                        onKeyDown={handleComposerKeyDown}
                         onBlur={() => clearTyping(currentUser.id, conversationId)}
                         onPaste={handlePaste}
                         disabled={isMediaUploading}
@@ -1396,6 +1418,7 @@ export default function Chat({
                         aria-label="Message"
                     />
                     <button
+                        ref={sendButtonRef}
                         type="submit"
                         className="composer-send"
                         aria-label="Send"

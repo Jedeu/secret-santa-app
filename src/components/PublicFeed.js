@@ -375,7 +375,7 @@ export default function PublicFeed({ messages = [], allReactions = [], allUsers 
                                                             <MessageAttachment attachment={msg.attachment} />
                                                         )}
                                                         {gif && <MessageGif id={gif.id} />}
-                                                        {text ? text : null}
+                                                        {text ? <div className="message-text">{text}</div> : null}
                                                     </div>
                                                     <ReactionChips
                                                         messageId={msg.id}
