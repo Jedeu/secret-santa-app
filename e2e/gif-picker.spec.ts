@@ -510,8 +510,9 @@ async function expectGifBubbleCaption(page: Page, ref: string, caption: string):
     await expect(embed).toHaveCount(1);
     const bubble = embed.locator('xpath=..');
     await expect(bubble).toBeVisible();
+    // The bubble's own text: loose text nodes or its line-keeping text block.
     await expect.poll(() => bubble.evaluate((element) => Array.from(element.childNodes)
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .filter((node) => node.nodeType === Node.TEXT_NODE || (node as Element).classList?.contains('message-text'))
         .map((node) => node.textContent || '')
         .join(''))).toBe(caption);
 }

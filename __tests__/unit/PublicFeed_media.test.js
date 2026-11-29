@@ -69,8 +69,8 @@ describe('PublicFeed media', () => {
         const img = screen.getByTestId('message-attachment');
         expect(img).toHaveAttribute('src', expect.stringContaining('/v1700000000/ss-2026-3f2b8c1d-5e6a-4b7c-9d8e-1f2a3b4c5d6e.png'));
         const caption = screen.getByText('Look at this');
-        expect(caption).toContainElement(img);
-        expect(img.compareDocumentPosition(caption.lastChild) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(caption.closest('[data-message-id]')).toContainElement(img);
+        expect(img.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getByText('Hello Ben')).toBeInTheDocument();
     });
 
@@ -126,7 +126,7 @@ describe('PublicFeed media', () => {
             const embed = screen.getByTestId('message-gif');
             expect(embed.querySelector('iframe')).toHaveAttribute('src', REF);
             const bubble = embed.parentElement;
-            expect(within(bubble).getByText('Snow day')).toBe(bubble);
+            expect(within(bubble).getByText('Snow day').closest('[data-message-id]')).toBe(bubble);
             expect(screen.queryByText(`${REF}\nSnow day`)).not.toBeInTheDocument();
             expect(screen.getByText(NEAR_MISS)).toBeInTheDocument();
             expect(screen.getAllByTestId('message-gif')).toHaveLength(1);

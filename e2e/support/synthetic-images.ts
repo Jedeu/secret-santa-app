@@ -170,7 +170,7 @@ export async function pasteImage(page: Page, bytes: Buffer, type: string, name =
         const file = new File([data], name, { type });
         const transfer = new DataTransfer();
         transfer.items.add(file);
-        const input = document.querySelector('input[placeholder="Type a message..."]');
+        const input = document.querySelector('[placeholder="Type a message..."]');
         if (!input) throw new Error('Message input not found');
         input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
     }, { base64: bytes.toString('base64'), type, name });

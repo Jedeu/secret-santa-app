@@ -694,9 +694,39 @@ button.user-menu-item:hover {
   cursor: default;
 }
 
+/* A pill while it is one line; it grows to five lines, then scrolls. */
 .composer-input.input {
+  display: block;
   height: 44px;
-  padding: 0 16px;
+  min-height: 44px;
+  max-height: 124px;
+  padding: 11px 16px;
+  border-radius: 22px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 20px;
+  resize: none;
+  overflow-y: auto;
+}
+
+/* Message text keeps the line breaks people type; a blank line leaves a small gap. A set
+   line height keeps lines with an emoji as tall as the others. */
+.message-paragraph,
+.message-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.message-paragraph + .message-paragraph {
+  margin-top: 0.5em;
+}
+
+/* Numbers and bullets stay inside the bubble. */
+.message-list {
+  padding-left: 1.4em;
+  line-height: 1.35;
 }
 
 .composer-input::placeholder {
