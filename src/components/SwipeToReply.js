@@ -45,7 +45,8 @@ export default function SwipeToReply({ onReply, children }) {
     };
 
     const onPointerDown = (event) => {
-        if (gestureRef.current) return;
+        // A finger mid-swipe keeps the row; one that never pulled cannot strand it.
+        if (gestureRef.current?.active) return;
         suppressClickRef.current = false;
         if (event.pointerType !== 'touch' || typeof onReply !== 'function') return;
         if (event.clientX < EDGE_GUARD) return;
@@ -69,8 +70,10 @@ export default function SwipeToReply({ onReply, children }) {
                 return;
             }
             if (dx <= START_SLOP || dx < Math.abs(dy) * 1.5) return;
-            // Touch pointers are implicitly captured by the element they started on,
-            // so the rest of the gesture keeps arriving here without setPointerCapture.
+            // Touch pointers are implicitly captured by the node they started on, but a
+            // re-render can replace that node, and iOS then sends the release elsewhere.
+            // The row outlives its contents, so it holds the capture from here on.
+            event.currentTarget.setPointerCapture?.(event.pointerId);
             gesture.active = true;
         }
         const pull = Math.min(Math.max(dx - START_SLOP, 0), MAX_PULL);

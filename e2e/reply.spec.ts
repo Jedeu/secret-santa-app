@@ -182,3 +182,68 @@ test('reply by swipe on a phone and from the tap menu on desktop; the feed keeps
     await desktop.close();
     await phone.close();
 });
+
+// The bug: after one swipe reply was sent, the next swipe stuck half-pulled with no reply
+// bar or keyboard until the user switched tabs. A re-render while the finger was down (the
+// chat re-renders on every read receipt, typing line and message) replaced the node under
+// it, and the release then never reached the row.
+test('every swipe after sending a reply opens the reply bar and focuses the composer, even if a message arrives mid-swipe', async ({ browser }) => {
+    const desktop: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const santaPage = await desktop.newPage();
+    await santaPage.goto('/');
+    expect((await santaPage.request.post('/api/dev/seed')).ok()).toBeTruthy();
+    expect((await santaPage.request.post('/api/dev/assign')).ok()).toBeTruthy();
+    await devLogin(santaPage, santaName);
+    const santa = await waitForAssignedUser(santaPage);
+    const recipientName = await userName(santaPage, santa.recipientId);
+
+    const phone: BrowserContext = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        hasTouch: true,
+        isMobile: true,
+    });
+    const recipientPage = await phone.newPage();
+    await devLogin(recipientPage, recipientName);
+    await waitForAssignedUser(recipientPage);
+
+    await santaPage.locator('.desktop-only').getByRole('button', { name: /recipient/i }).click();
+    const stamp = Date.now();
+    const questions: any[] = [];
+    for (const word of ['Colour', 'Size', 'Snack']) {
+        questions.push(await send(santaPage, `${word}? ${stamp}`));
+    }
+
+    await recipientPage.locator('.mobile-only').getByRole('button', { name: /santa/i }).click();
+    const cdp = await phone.newCDPSession(recipientPage);
+    const composer = recipientPage.getByPlaceholder('Type a message...');
+    const bar = recipientPage.getByTestId('composer-reply');
+
+    for (const [index, question] of questions.entries()) {
+        const target = bubble(recipientPage, question.id);
+        await expect(target).toBeVisible({ timeout: 10000 });
+        await target.scrollIntoViewIfNeeded();
+        const paragraph = await target.locator('p').first().elementHandle();
+        await touchDrag(cdp, await stableCenter(target), 90, 4, false);
+
+        // Santa writes while the finger is still down. Chromium would deliver the release
+        // to the row even from a replaced node, so also check the node under the finger
+        // stays: iOS Safari does not.
+        const ping = await send(santaPage, `Still there? ${index} ${stamp}`);
+        await expect(bubble(recipientPage, ping.id)).toBeVisible({ timeout: 10000 });
+        expect(await paragraph!.evaluate((node) => node.isConnected)).toBe(true);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+        await expect(bar).toContainText(question.content);
+        await expect(composer).toBeFocused();
+        await expect(recipientPage.getByTestId('swipe-to-reply').filter({ has: target }).locator(':scope > div'))
+            .toHaveCSS('transform', 'none');
+
+        const answer = await send(recipientPage, `Answer ${index} ${stamp}`);
+        expect(answer.replyToId).toBe(question.id);
+        await expect(bar).toHaveCount(0);
+    }
+
+    await desktop.close();
+    await phone.close();
+});
