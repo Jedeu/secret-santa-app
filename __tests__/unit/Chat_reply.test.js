@@ -31,8 +31,13 @@ jest.mock('@/lib/message-outbox', () => ({
     createClientMessageId: jest.fn(() => 'client-id')
 }));
 
+// Renders through the chat's own paragraph component, so a re-render that changes its
+// type replaces the paragraph node as the real react-markdown would.
 jest.mock('react-markdown', () => {
-    const MockReactMarkdown = ({ children }) => <div>{children}</div>;
+    const MockReactMarkdown = ({ children, components }) => {
+        const Paragraph = components?.p || 'p';
+        return <div><Paragraph>{children}</Paragraph></div>;
+    };
     MockReactMarkdown.displayName = 'MockReactMarkdown';
     return MockReactMarkdown;
 });
@@ -72,7 +77,11 @@ describe('Chat replies', () => {
     };
 
     function renderChat(messages = [question]) {
-        return render(
+        return render(chat(messages));
+    }
+
+    function chat(messages) {
+        return (
             <Chat
                 currentUser={me}
                 authUid="uid-1"
@@ -215,5 +224,55 @@ describe('Chat replies', () => {
         }]);
 
         expect(screen.getByTestId('message-quote').textContent).toBe('Original message unavailable');
+    });
+
+    // The bug: once a reply was sent, the next swipe stuck half-pulled with no keyboard.
+    // Sending re-renders the chat, which used to replace the paragraph under the finger,
+    // and iOS then delivered the release outside the row.
+    test('every swipe, also right after sending and across a re-render, quotes the message and focuses the composer', () => {
+        const messages = ['Red?', 'Blue?', 'Green?'].map((content, index) => ({
+            ...question,
+            id: `0000000${index}-1111-4111-8111-111111111111`,
+            content,
+        }));
+        const { rerender } = renderChat(messages);
+        const input = screen.getByPlaceholderText('Type a message...');
+
+        messages.forEach((msg, index) => {
+            const text = screen.getByText(msg.content);
+            pointer(text, 'pointerDown', { x: 100, pointerId: index + 1 });
+            pointer(text, 'pointerMove', { x: 140, pointerId: index + 1 });
+            // Something else changes mid-swipe: a read receipt, the typing line, a new message.
+            rerender(chat([...messages]));
+            expect(text.isConnected).toBe(true);
+            pointer(text, 'pointerMove', { x: 200, pointerId: index + 1 });
+            pointer(text, 'pointerUp', { x: 200, pointerId: index + 1 });
+
+            expect(text.closest('[data-testid="swipe-to-reply"]').lastChild.style.transform).toBe('');
+            expect(screen.getByTestId('composer-reply').textContent).toContain(msg.content);
+            expect(document.activeElement).toBe(input);
+
+            fireEvent.change(input, { target: { value: `Answer ${index}` } });
+            fireEvent.click(screen.getByText('Send'));
+            expect(enqueueMessage).toHaveBeenLastCalledWith(expect.objectContaining({ replyToId: msg.id }));
+            expect(screen.queryByTestId('composer-reply')).toBeNull();
+            input.blur();
+        });
+    });
+
+    test('the row captures a swipe once it starts, and a touch that never pulled does not block the next one', () => {
+        renderChat();
+        const row = screen.getAllByTestId('swipe-to-reply')[0];
+        row.setPointerCapture = jest.fn();
+
+        // A release iOS delivered elsewhere: this touch never ends on the row.
+        pointer(row, 'pointerDown', { x: 100 });
+        pointer(row, 'pointerDown', { x: 100, pointerId: 2 });
+        pointer(row, 'pointerMove', { x: 140, pointerId: 2 });
+        expect(row.setPointerCapture).toHaveBeenCalledWith(2);
+        pointer(row, 'pointerMove', { x: 200, pointerId: 2 });
+        pointer(row, 'pointerUp', { x: 200, pointerId: 2 });
+
+        expect(screen.getByTestId('composer-reply')).toBeTruthy();
     });
 });

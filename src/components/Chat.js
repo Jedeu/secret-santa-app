@@ -50,6 +50,30 @@ const GIF_UNAVAILABLE_TEXT = 'GIFs are unavailable right now.';
 const GIF_CAPTION_TOO_LONG_TEXT = 'That caption is too long to send with a GIF. Shorten it and try again.';
 const GIF_PREVIEW_FAILED_TEXT = 'Preview unavailable. You can still send this GIF.';
 
+const MARKDOWN_PLUGINS = [remarkGfm];
+
+// Built once: components declared inline would be new types on every render, and React
+// would replace each bubble's paragraphs, pulling the node a swiping finger rests on out
+// of the page (iOS then sends the rest of the gesture elsewhere and the swipe sticks).
+function markdownComponents(linkColor) {
+    return {
+        a: ({ node, ...props }) => (
+            <a {...props} style={{
+                color: linkColor,
+                textDecoration: 'underline'
+            }} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()} />
+        ),
+        // Prevent large headings in messages
+        h1: ({ node, ...props }) => <strong {...props} />,
+        h2: ({ node, ...props }) => <strong {...props} />,
+        h3: ({ node, ...props }) => <strong {...props} />,
+        // Break long words
+        p: ({ node, ...props }) => <p {...props} style={{ margin: 0, wordBreak: 'break-word' }} />
+    };
+}
+const OWN_MARKDOWN_COMPONENTS = markdownComponents('var(--bubble-own-link)');
+const OTHER_MARKDOWN_COMPONENTS = markdownComponents('var(--link)');
+
 function hasAttachmentObject(message) {
     return !!message?.attachment && typeof message.attachment === 'object';
 }
@@ -911,22 +935,8 @@ export default function Chat({
                                     {gif && <MessageGif id={gif.id} />}
                                     {text ? (
                                         <ReactMarkdown
-                                            remarkPlugins={[remarkGfm]}
-                                            components={{
-                                                // Customize link styling
-                                                a: ({ node, ...props }) => (
-                                                    <a {...props} style={{
-                                                        color: isMe ? 'var(--bubble-own-link)' : 'var(--link)',
-                                                        textDecoration: 'underline'
-                                                    }} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()} />
-                                                ),
-                                                // Prevent large headings in messages
-                                                h1: ({ node, ...props }) => <strong {...props} />,
-                                                h2: ({ node, ...props }) => <strong {...props} />,
-                                                h3: ({ node, ...props }) => <strong {...props} />,
-                                                // Break long words
-                                                p: ({ node, ...props }) => <p {...props} style={{ margin: 0, wordBreak: 'break-word' }} />
-                                            }}
+                                            remarkPlugins={MARKDOWN_PLUGINS}
+                                            components={isMe ? OWN_MARKDOWN_COMPONENTS : OTHER_MARKDOWN_COMPONENTS}
                                         >
                                             {text}
                                         </ReactMarkdown>
